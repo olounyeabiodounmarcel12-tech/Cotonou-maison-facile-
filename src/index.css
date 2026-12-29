@@ -15,6 +15,10 @@
 }
 
 @layer base {
+  :root {
+    --admob-banner-height: 0px;
+  }
+
   html,
   body {
     font-family: var(--font-sans);

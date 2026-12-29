@@ -23,7 +23,7 @@ export function OfflineIndicator() {
   return (
     <div
       role="status"
-      className="fixed bottom-20 left-4 z-50 flex items-center gap-2 rounded-xl bg-[#D99B00] px-3.5 py-2 text-xs font-bold text-white shadow-lg md:bottom-6"
+      className="fixed bottom-[calc(5rem+var(--admob-banner-height,0px))] left-4 z-50 flex items-center gap-2 rounded-xl bg-[#D99B00] px-3.5 py-2 text-xs font-bold text-white shadow-lg md:bottom-[calc(1.5rem+var(--admob-banner-height,0px))]"
     >
       <span className="h-2 w-2 rounded-full bg-white animate-pulse" />
       Mode hors ligne — Données en cache affichées.

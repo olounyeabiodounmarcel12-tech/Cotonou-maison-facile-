@@ -10,6 +10,7 @@ import {
   User as UserIcon,
 } from 'lucide-react';
 import { AccountPage } from './components/AccountPage';
+import { AdMobBannerSlot } from './components/AdMobBannerSlot';
 import { HomePage } from './components/HomePage';
 import { ListingDetailPage } from './components/ListingDetailPage';
 import { LogoMark } from './components/LogoMark';
@@ -137,6 +138,7 @@ export default function App() {
   const [authLoading, setAuthLoading] = useState(false);
   const [authError, setAuthError] = useState('');
   const [toast, setToast] = useState<string | null>(null);
+  const [adBannerHeightPx, setAdBannerHeightPx] = useState(0);
 
   const showToast = (message: string) => {
     setToast(message);
@@ -651,7 +653,7 @@ export default function App() {
       </header>
 
       {/* Main Content */}
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 pt-5 pb-24 sm:px-6 sm:pt-6 md:pb-12">
+      <main className="mx-auto w-full max-w-7xl flex-1 px-4 pt-5 pb-[calc(6rem+var(--admob-banner-height,0px))] sm:px-6 sm:pt-6 md:pb-[calc(3rem+var(--admob-banner-height,0px))]">
         {page === 'home' && (
           <HomePage
             listings={allListings}
@@ -787,7 +789,9 @@ export default function App() {
       {/* Mobile bottom tab bar */}
       <nav
         aria-label="Menu mobile"
-        className="fixed bottom-0 left-0 right-0 z-40 border-t border-[#E6E8EC] bg-white/95 backdrop-blur-md pb-safe md:hidden"
+        className={`fixed bottom-[var(--admob-banner-height,0px)] left-0 right-0 z-40 border-t border-[#E6E8EC] bg-white/95 backdrop-blur-md md:hidden ${
+          adBannerHeightPx > 0 ? '' : 'pb-safe'
+        }`}
       >
         <div className="grid h-16 grid-cols-4 items-center">
           {(
@@ -832,17 +836,23 @@ export default function App() {
         }}
       />
 
-      {/* Floating WhatsApp button (bottom-right) */}
+      {/* Floating WhatsApp button (bottom-right, shifted cleanly above nav & AdMob banner) */}
       <a
         href={floatingWhatsappUrl}
         target="_blank"
         rel="noopener noreferrer"
         aria-label="Contacter Bénin Maisons sur WhatsApp"
         title="Aide sur WhatsApp"
-        className="fixed bottom-20 right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-[#00A651] text-white shadow-lg shadow-[#00A651]/35 transition-transform hover:scale-105 hover:bg-[#008A43] active:scale-95 md:bottom-6 md:right-6"
+        className="fixed bottom-[calc(5rem+var(--admob-banner-height,0px))] right-4 z-40 flex h-14 w-14 items-center justify-center rounded-full bg-[#00A651] text-white shadow-lg shadow-[#00A651]/35 transition-transform hover:scale-105 hover:bg-[#008A43] active:scale-95 md:bottom-[calc(1.5rem+var(--admob-banner-height,0px))] md:right-6"
       >
         <MessageCircle className="h-7 w-7" aria-hidden="true" />
       </a>
+
+      {/* Real Android Google AdMob Banner (all pages; hidden on regular web browsers, no fake ads) */}
+      <AdMobBannerSlot
+        bannerHeightPx={adBannerHeightPx}
+        onHeightChange={setAdBannerHeightPx}
+      />
 
       {/* Offline state indicator */}
       <OfflineIndicator />
