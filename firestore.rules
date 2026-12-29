@@ -1,0 +1,360 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---- Global hardened helper primitives ----
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function isAdmin() {
+      return isVerified() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        request.auth.token.email == 'olounyeabiodounmarcel12@gmail.com'
+      );
+    }
+
+    function isValidNeighborhood(n) {
+      return n is string && n in [
+        'Godomey',
+        'Agla',
+        'Fidjrossè',
+        'Calavi',
+        'Akpakpa',
+        'Porto-Novo',
+        'Cococodji'
+      ];
+    }
+
+    function isValidPreferredNeighborhood(n) {
+      return n is string && (n == 'Tous' || isValidNeighborhood(n));
+    }
+
+    function isValidPhone(p) {
+      return p is string && p.size() >= 8 && p.size() <= 24 && p.matches('^[0-9+\\s\\-]+$');
+    }
+
+    function isValidUserProfile(data, uid) {
+      return data.keys().hasAll([
+        'uid',
+        'displayName',
+        'preferredNeighborhood',
+        'notificationsEnabled',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'uid',
+        'displayName',
+        'defaultWhatsapp',
+        'preferredNeighborhood',
+        'notificationsEnabled',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.uid is string && data.uid == uid && isValidId(data.uid)
+      && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80
+      && (!('defaultWhatsapp' in data) || (data.defaultWhatsapp is string && data.defaultWhatsapp.size() <= 24 && data.defaultWhatsapp.matches('^[0-9+\\s\\-]*$')))
+      && isValidPreferredNeighborhood(data.preferredNeighborhood)
+      && data.notificationsEnabled is bool
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidFavorite(data, uid, listingId) {
+      return data.keys().hasAll(['listingId', 'userId', 'createdAt'])
+      && data.keys().hasOnly(['listingId', 'userId', 'createdAt'])
+      && data.listingId is string && data.listingId == listingId && isValidId(data.listingId)
+      && data.userId is string && data.userId == uid && isValidId(data.userId)
+      && data.createdAt is timestamp;
+    }
+
+    function isValidContactUnlock(data, uid, listingId) {
+      return data.keys().hasAll([
+        'listingId',
+        'userId',
+        'paymentMethod',
+        'amountFcfa',
+        'payerPhone',
+        'reference',
+        'createdAt'
+      ])
+      && data.keys().hasOnly([
+        'listingId',
+        'userId',
+        'paymentMethod',
+        'amountFcfa',
+        'payerPhone',
+        'reference',
+        'createdAt'
+      ])
+      && data.listingId is string && data.listingId == listingId && isValidId(data.listingId)
+      && data.userId is string && data.userId == uid && isValidId(data.userId)
+      && data.paymentMethod is string && data.paymentMethod in ['MTN MoMo', 'Moov Money']
+      && data.amountFcfa is number && data.amountFcfa == 500
+      && isValidPhone(data.payerPhone)
+      && data.reference is string && data.reference.size() >= 4 && data.reference.size() <= 40 && data.reference.matches('^[a-zA-Z0-9_\\-]+$')
+      && data.createdAt is timestamp;
+    }
+
+    function isValidImageList(imgs) {
+      return imgs is list
+        && imgs.size() >= 1
+        && imgs.size() <= 6
+        && imgs[0] is string
+        && imgs[0].size() >= 1
+        && imgs[0].size() <= 300;
+    }
+
+    function isValidListing(data, listingId) {
+      return data.keys().hasAll([
+        'id',
+        'ownerId',
+        'ownerName',
+        'title',
+        'category',
+        'transactionType',
+        'priceFcfa',
+        'neighborhood',
+        'rooms',
+        'surfaceSqm',
+        'description',
+        'imageKeys',
+        'maskedPhone',
+        'isVerified',
+        'isVip',
+        'vipExpiresAtMs',
+        'status',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.keys().hasOnly([
+        'id',
+        'ownerId',
+        'ownerName',
+        'title',
+        'category',
+        'transactionType',
+        'priceFcfa',
+        'neighborhood',
+        'rooms',
+        'surfaceSqm',
+        'description',
+        'imageKeys',
+        'maskedPhone',
+        'isVerified',
+        'isVip',
+        'vipExpiresAtMs',
+        'status',
+        'createdAt',
+        'updatedAt'
+      ])
+      && data.id is string && data.id == listingId && isValidId(data.id)
+      && data.ownerId is string && isValidId(data.ownerId)
+      && data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 80
+      && data.title is string && data.title.size() >= 4 && data.title.size() <= 120
+      && data.category is string && data.category in ['louer', 'vendre', 'terrain', 'boutique']
+      && data.transactionType is string && data.transactionType in ['Louer', 'Vendre']
+      && data.priceFcfa is number && data.priceFcfa >= 1000 && data.priceFcfa <= 5000000000
+      && isValidNeighborhood(data.neighborhood)
+      && data.rooms is number && data.rooms >= 0 && data.rooms <= 50
+      && data.surfaceSqm is number && data.surfaceSqm >= 0 && data.surfaceSqm <= 100000
+      && data.description is string && data.description.size() >= 10 && data.description.size() <= 1500
+      && isValidImageList(data.imageKeys)
+      && data.maskedPhone is string && data.maskedPhone.size() >= 8 && data.maskedPhone.size() <= 30
+      && data.isVerified is bool
+      && data.isVip is bool
+      && data.vipExpiresAtMs is number && data.vipExpiresAtMs >= 0
+      && data.status is string && data.status in ['active', 'pending_validation', 'archived']
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    function isValidListingContact(data, listingId) {
+      return data.keys().hasAll(['listingId', 'ownerId', 'whatsappPhone', 'createdAt', 'updatedAt'])
+      && data.keys().hasOnly(['listingId', 'ownerId', 'whatsappPhone', 'createdAt', 'updatedAt'])
+      && data.listingId is string && data.listingId == listingId && isValidId(data.listingId)
+      && data.ownerId is string && isValidId(data.ownerId)
+      && isValidPhone(data.whatsappPhone)
+      && data.createdAt is timestamp
+      && data.updatedAt is timestamp;
+    }
+
+    // ---- Admins (locked client access) ----
+    match /admins/{userId} {
+      allow read, write: if false;
+    }
+
+    // ---- Users (strict PII isolation) ----
+    match /users/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if false;
+      allow create: if isVerified()
+        && isValidId(userId)
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerified()
+        && isValidId(userId)
+        && isValidUserProfile(incoming(), userId)
+        && (isOwner(userId) || isAdmin())
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'defaultWhatsapp',
+          'preferredNeighborhood',
+          'notificationsEnabled',
+          'updatedAt'
+        ]);
+      allow delete: if isOwner(userId) || isAdmin();
+
+      match /favorites/{listingId} {
+        allow get: if isValidId(listingId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isVerified()
+          && isValidId(userId)
+          && isValidId(listingId)
+          && isOwner(userId)
+          && isValidFavorite(incoming(), userId, listingId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(listingId) && (isOwner(userId) || isAdmin());
+      }
+
+      match /unlocks/{listingId} {
+        allow get: if isValidId(listingId) && (isOwner(userId) || isAdmin());
+        allow list: if isOwner(userId) && resource.data.userId == request.auth.uid;
+        allow create: if isVerified()
+          && isValidId(userId)
+          && isValidId(listingId)
+          && isOwner(userId)
+          && isValidContactUnlock(incoming(), userId, listingId)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isAdmin();
+      }
+    }
+
+    // ---- Public listings (no raw WhatsApp phone stored here) ----
+    match /listings/{listingId} {
+      allow get: if isValidId(listingId) && (
+        existing().status == 'active' ||
+        (isSignedIn() && existing().ownerId == request.auth.uid) ||
+        isAdmin()
+      );
+      allow list: if resource.data.status == 'active' || (isSignedIn() && resource.data.ownerId == request.auth.uid);
+
+      allow create: if isVerified()
+        && isValidId(listingId)
+        && isValidListing(incoming(), listingId)
+        && incoming().ownerId == request.auth.uid
+        && (incoming().isVerified == false || isAdmin())
+        && incoming().status in ['active', 'pending_validation']
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isVerified()
+        && isValidId(listingId)
+        && isValidListing(incoming(), listingId)
+        && incoming().id == existing().id
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin() || (
+            existing().status != 'archived'
+            && existing().ownerId == request.auth.uid
+            && (
+              (
+                incoming().isVerified == existing().isVerified
+                && incoming().diff(existing()).affectedKeys().hasOnly([
+                  'title',
+                  'category',
+                  'transactionType',
+                  'priceFcfa',
+                  'neighborhood',
+                  'rooms',
+                  'surfaceSqm',
+                  'description',
+                  'imageKeys',
+                  'maskedPhone',
+                  'status',
+                  'updatedAt'
+                ])
+              ) || (
+                incoming().diff(existing()).affectedKeys().hasOnly([
+                  'isVip',
+                  'vipExpiresAtMs',
+                  'updatedAt'
+                ])
+                && incoming().isVip == true
+                && incoming().vipExpiresAtMs > 0
+              )
+            )
+          )
+        );
+
+      allow delete: if isValidId(listingId) && (
+        isAdmin() || (isSignedIn() && existing().ownerId == request.auth.uid)
+      );
+
+      // Private WhatsApp contact subcollection
+      match /contact/{docId} {
+        allow get: if isValidId(listingId) && docId == 'info' && (
+          isAdmin() ||
+          (isSignedIn() && existing().ownerId == request.auth.uid) ||
+          (isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)/unlocks/$(listingId)))
+        );
+        allow list: if false;
+        allow create: if isVerified()
+          && isValidId(listingId)
+          && docId == 'info'
+          && isValidListingContact(incoming(), listingId)
+          && incoming().ownerId == request.auth.uid
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/listings/$(listingId));
+        allow update: if isVerified()
+          && isValidId(listingId)
+          && docId == 'info'
+          && isValidListingContact(incoming(), listingId)
+          && incoming().listingId == existing().listingId
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (isOwner(existing().ownerId) || isAdmin())
+          && incoming().diff(existing()).affectedKeys().hasOnly(['whatsappPhone', 'updatedAt']);
+        allow delete: if isValidId(listingId) && docId == 'info' && (isOwner(existing().ownerId) || isAdmin());
+      }
+    }
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "name": "Cotonou Maison Facile",
+  "description": "Trouvez facilement des maisons, chambres, terrains et boutiques à louer ou à vendre à Cotonou et au Bénin. Contact direct WhatsApp, filtres par quartier et mise en avant VIP.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

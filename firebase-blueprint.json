@@ -1,0 +1,331 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil privé et paramètres de l'utilisateur Cotonou Maison Facile.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Identifiant Firebase Auth du propriétaire.",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Nom affiché de l'utilisateur.",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "defaultWhatsapp": {
+          "type": "string",
+          "description": "Numéro WhatsApp par défaut (+229).",
+          "maxLength": 24,
+          "pattern": "^[0-9+\\s\\-]*$"
+        },
+        "preferredNeighborhood": {
+          "type": "string",
+          "description": "Quartier favori à Cotonou/Bénin.",
+          "enum": [
+            "Tous",
+            "Godomey",
+            "Agla",
+            "Fidjrossè",
+            "Calavi",
+            "Akpakpa",
+            "Porto-Novo",
+            "Cococodji"
+          ]
+        },
+        "notificationsEnabled": {
+          "type": "boolean",
+          "description": "Préférence d'alertes nouvelles annonces."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur de création."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur de mise à jour."
+        }
+      },
+      "required": [
+        "uid",
+        "displayName",
+        "preferredNeighborhood",
+        "notificationsEnabled",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Favorite": {
+      "title": "Favorite",
+      "description": "Annonce ajoutée aux favoris par un utilisateur.",
+      "type": "object",
+      "properties": {
+        "listingId": {
+          "type": "string",
+          "description": "Identifiant de l'annonce sauvegardée.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "description": "Identifiant de l'utilisateur propriétaire.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Horodatage serveur."
+        }
+      },
+      "required": ["listingId", "userId", "createdAt"]
+    },
+    "ContactUnlock": {
+      "title": "ContactUnlock",
+      "description": "Trace du déblocage WhatsApp (500 FCFA MoMo / Moov Money) par un utilisateur.",
+      "type": "object",
+      "properties": {
+        "listingId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "paymentMethod": {
+          "type": "string",
+          "enum": ["MTN MoMo", "Moov Money"]
+        },
+        "amountFcfa": {
+          "type": "number"
+        },
+        "payerPhone": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 24,
+          "pattern": "^[0-9+\\s\\-]+$"
+        },
+        "reference": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 40,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "listingId",
+        "userId",
+        "paymentMethod",
+        "amountFcfa",
+        "payerPhone",
+        "reference",
+        "createdAt"
+      ]
+    },
+    "Listing": {
+      "title": "Listing",
+      "description": "Annonce immobilière publique à Cotonou sans numéro de téléphone en clair.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "title": {
+          "type": "string",
+          "minLength": 4,
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "enum": ["louer", "vendre", "terrain", "boutique"]
+        },
+        "transactionType": {
+          "type": "string",
+          "enum": ["Louer", "Vendre"]
+        },
+        "priceFcfa": {
+          "type": "number"
+        },
+        "neighborhood": {
+          "type": "string",
+          "enum": [
+            "Godomey",
+            "Agla",
+            "Fidjrossè",
+            "Calavi",
+            "Akpakpa",
+            "Porto-Novo",
+            "Cococodji"
+          ]
+        },
+        "rooms": {
+          "type": "number"
+        },
+        "surfaceSqm": {
+          "type": "number"
+        },
+        "description": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 1500
+        },
+        "imageKeys": {
+          "type": "array",
+          "description": "Clés d'images ou URLs sécurisées (max 6)."
+        },
+        "maskedPhone": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 30
+        },
+        "isVerified": {
+          "type": "boolean"
+        },
+        "isVip": {
+          "type": "boolean"
+        },
+        "vipExpiresAtMs": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["active", "pending_validation", "archived"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "ownerName",
+        "title",
+        "category",
+        "transactionType",
+        "priceFcfa",
+        "neighborhood",
+        "rooms",
+        "surfaceSqm",
+        "description",
+        "imageKeys",
+        "maskedPhone",
+        "isVerified",
+        "isVip",
+        "vipExpiresAtMs",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ListingContact": {
+      "title": "ListingContact",
+      "description": "Coordonnées WhatsApp privées d'une annonce, isolées des données publiques.",
+      "type": "object",
+      "properties": {
+        "listingId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "whatsappPhone": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 24,
+          "pattern": "^[0-9+\\s\\-]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["listingId", "ownerId", "whatsappPhone", "createdAt", "updatedAt"]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Marqueur serveur d'administrateur (aucune écriture client autorisée).",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        }
+      },
+      "required": ["uid"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "UserProfile" },
+      "description": "Profil privé et paramètres de l'utilisateur."
+    },
+    "/users/{userId}/favorites/{listingId}": {
+      "schema": { "$ref": "Favorite" },
+      "description": "Annonces mises en favori par l'utilisateur."
+    },
+    "/users/{userId}/unlocks/{listingId}": {
+      "schema": { "$ref": "ContactUnlock" },
+      "description": "Contacts WhatsApp débloqués par l'utilisateur."
+    },
+    "/listings/{listingId}": {
+      "schema": { "$ref": "Listing" },
+      "description": "Annonces immobilières publiques (numéro WhatsApp masqué)."
+    },
+    "/listings/{listingId}/contact/info": {
+      "schema": { "$ref": "ListingContact" },
+      "description": "Numéro WhatsApp privé séparé des données publiques."
+    },
+    "/admins/{userId}": {
+      "schema": { "$ref": "AdminRecord" },
+      "description": "Collection d'accès administrateur (lecture/écriture client interdites)."
+    }
+  }
+}
