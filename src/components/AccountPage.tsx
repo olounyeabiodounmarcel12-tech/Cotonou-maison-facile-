@@ -24,6 +24,7 @@ import {
 import { ListingCard } from './ListingCard';
 import { ReplacePhotosModal } from './PhotoPickerSheet';
 import { PropertyImage } from './PropertyImage';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface AccountPageProps {
   user: User | null;
@@ -513,6 +514,10 @@ export function AccountPage({
               )}
             </div>
           </form>
+
+          <div className="mt-5 border-t border-[#E6E8EC] pt-5">
+            <PWAInstallButton />
+          </div>
         </section>
       )}
 

@@ -1,42 +1,67 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
 import { PropertyImage } from './PropertyImage';
 
+interface GallerySlide {
+  url: string;
+  label?: string;
+  fallbackUrl?: string;
+}
+
 interface PhotoSwipeGalleryProps {
   images: string[];
+  slides?: GallerySlide[];
   title: string;
   overlayTopLeft?: React.ReactNode;
   showThumbnails?: boolean;
+  compact?: boolean;
   onRemoveAt?: (index: number) => void;
+  onTapImage?: () => void;
   aspectClass?: string;
 }
 
 export function PhotoSwipeGallery({
   images,
+  slides,
   title,
   overlayTopLeft,
   showThumbnails = true,
+  compact = false,
   onRemoveAt,
+  onTapImage,
   aspectClass = 'aspect-[4/3]',
 }: PhotoSwipeGalleryProps) {
-  const safeImages = images.length > 0 ? images : [''];
+  const effectiveSlides: GallerySlide[] =
+    slides && slides.length > 0
+      ? slides
+      : images.length > 0
+        ? images.map((url) => ({ url }))
+        : [{ url: '' }];
+
   const [activeIndex, setActiveIndex] = useState(0);
   const [dragOffset, setDragOffset] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
 
   const startXRef = useRef<number | null>(null);
   const startYRef = useRef<number | null>(null);
+  const didSwipeRef = useRef(false);
   const horizontalLockRef = useRef<boolean | null>(null);
 
-  const clampedIndex = Math.min(activeIndex, Math.max(0, safeImages.length - 1));
-  const hasMultiple = safeImages.length > 1;
+  useEffect(() => {
+    setActiveIndex(0);
+  }, [effectiveSlides.length, effectiveSlides[0]?.url]);
+
+  const clampedIndex = Math.min(activeIndex, Math.max(0, effectiveSlides.length - 1));
+  const hasMultiple = effectiveSlides.length > 1;
+  const activeSlide = effectiveSlides[clampedIndex];
 
   const goTo = (index: number) => {
-    const next = (index + safeImages.length) % safeImages.length;
+    const next = (index + effectiveSlides.length) % effectiveSlides.length;
     setActiveIndex(next);
   };
 
   const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    didSwipeRef.current = false;
     if (!hasMultiple) return;
     startXRef.current = e.touches[0].clientX;
     startYRef.current = e.touches[0].clientY;
@@ -56,15 +81,18 @@ export function PhotoSwipeGallery({
     }
 
     if (horizontalLockRef.current) {
+      didSwipeRef.current = Math.abs(dx) > 10;
       setDragOffset(dx);
     }
   };
 
   const handleTouchEnd = () => {
     if (startXRef.current !== null && horizontalLockRef.current) {
-      if (dragOffset < -45) {
+      if (dragOffset < -40) {
+        didSwipeRef.current = true;
         goTo(clampedIndex + 1);
-      } else if (dragOffset > 45) {
+      } else if (dragOffset > 40) {
+        didSwipeRef.current = true;
         goTo(clampedIndex - 1);
       }
     }
@@ -76,6 +104,7 @@ export function PhotoSwipeGallery({
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    didSwipeRef.current = false;
     if (e.pointerType === 'touch' || !hasMultiple) return;
     startXRef.current = e.clientX;
     setIsDragging(true);
@@ -83,15 +112,19 @@ export function PhotoSwipeGallery({
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'touch' || !hasMultiple || startXRef.current === null) return;
-    setDragOffset(e.clientX - startXRef.current);
+    const dx = e.clientX - startXRef.current;
+    if (Math.abs(dx) > 8) didSwipeRef.current = true;
+    setDragOffset(dx);
   };
 
   const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType === 'touch') return;
     if (startXRef.current !== null) {
-      if (dragOffset < -50) {
+      if (dragOffset < -45) {
+        didSwipeRef.current = true;
         goTo(clampedIndex + 1);
-      } else if (dragOffset > 50) {
+      } else if (dragOffset > 45) {
+        didSwipeRef.current = true;
         goTo(clampedIndex - 1);
       }
     }
@@ -101,9 +134,11 @@ export function PhotoSwipeGallery({
   };
 
   return (
-    <div className="space-y-3">
+    <div className={compact ? '' : 'space-y-3'}>
       <div
-        className={`relative ${aspectClass} overflow-hidden rounded-2xl border border-[#E6E8EC] bg-[#F6F7F8] select-none touch-pan-y`}
+        className={`relative ${aspectClass} overflow-hidden ${
+          compact ? 'rounded-t-2xl border-b border-[#E6E8EC]' : 'rounded-2xl border border-[#E6E8EC]'
+        } bg-[#F6F7F8] select-none touch-pan-y ${onTapImage ? 'cursor-pointer' : ''}`}
         onTouchStart={handleTouchStart}
         onTouchMove={handleTouchMove}
         onTouchEnd={handleTouchEnd}
@@ -111,6 +146,11 @@ export function PhotoSwipeGallery({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
         onPointerLeave={handlePointerUp}
+        onClick={() => {
+          if (onTapImage && !didSwipeRef.current) {
+            onTapImage();
+          }
+        }}
       >
         <div
           className={`flex h-full w-full ${
@@ -120,11 +160,12 @@ export function PhotoSwipeGallery({
             transform: `translate3d(calc(-${clampedIndex * 100}% + ${dragOffset}px), 0, 0)`,
           }}
         >
-          {safeImages.map((src, idx) => (
-            <div key={`${src.slice(0, 32)}-${idx}`} className="relative h-full w-full shrink-0">
+          {effectiveSlides.map((slide, idx) => (
+            <div key={`${slide.url.slice(0, 32)}-${idx}`} className="relative h-full w-full shrink-0">
               <PropertyImage
-                src={src}
-                alt={`${title} - photo ${idx + 1}`}
+                src={slide.url}
+                fallbackSrc={slide.fallbackUrl}
+                alt={slide.label ? `${title} - ${slide.label}` : `${title} - photo ${idx + 1}`}
                 className="h-full w-full object-cover pointer-events-none"
               />
             </div>
@@ -137,14 +178,14 @@ export function PhotoSwipeGallery({
           </div>
         )}
 
-        {onRemoveAt && images.length > 0 && (
+        {onRemoveAt && effectiveSlides.length > 0 && (
           <button
             type="button"
             aria-label="Supprimer cette photo"
             onClick={(e) => {
               e.stopPropagation();
               onRemoveAt(clampedIndex);
-              if (clampedIndex >= images.length - 1 && clampedIndex > 0) {
+              if (clampedIndex >= effectiveSlides.length - 1 && clampedIndex > 0) {
                 setActiveIndex(clampedIndex - 1);
               }
             }}
@@ -163,9 +204,11 @@ export function PhotoSwipeGallery({
                 e.stopPropagation();
                 goTo(clampedIndex - 1);
               }}
-              className="absolute left-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/95 text-[#14181F] shadow-md transition-transform active:scale-95 hover:bg-white sm:h-11 sm:w-11"
+              className={`absolute left-2.5 top-1/2 flex -translate-y-1/2 items-center justify-center rounded-full bg-white/95 text-[#14181F] shadow-md transition-transform active:scale-95 hover:bg-white ${
+                compact ? 'h-9 w-9' : 'h-10 w-10 sm:h-11 sm:w-11'
+              }`}
             >
-              <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+              <ChevronLeft className={compact ? 'h-4 w-4' : 'h-5 w-5'} aria-hidden="true" />
             </button>
             <button
               type="button"
@@ -174,38 +217,49 @@ export function PhotoSwipeGallery({
                 e.stopPropagation();
                 goTo(clampedIndex + 1);
               }}
-              className="absolute right-3 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full bg-white/95 text-[#14181F] shadow-md transition-transform active:scale-95 hover:bg-white sm:h-11 sm:w-11"
+              className={`absolute right-2.5 top-1/2 flex -translate-y-1/2 items-center justify-center rounded-full bg-white/95 text-[#14181F] shadow-md transition-transform active:scale-95 hover:bg-white ${
+                compact ? 'h-9 w-9' : 'h-10 w-10 sm:h-11 sm:w-11'
+              }`}
             >
-              <ChevronRight className="h-5 w-5" aria-hidden="true" />
+              <ChevronRight className={compact ? 'h-4 w-4' : 'h-5 w-5'} aria-hidden="true" />
             </button>
+          </>
+        )}
 
-            {/* Bottom swipe dots + counter */}
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between bg-gradient-to-t from-black/55 to-transparent px-3 pb-2.5 pt-6">
+        {/* Bottom bar with room label + swipe dots + counter */}
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex items-center justify-between gap-2 bg-gradient-to-t from-black/65 to-transparent px-3 pb-2 pt-7">
+          <div className="flex items-center gap-2 min-w-0">
+            {activeSlide?.label && (
+              <span className="truncate rounded-md bg-black/55 px-2 py-0.5 text-[11px] font-semibold text-white">
+                {activeSlide.label}
+              </span>
+            )}
+            {hasMultiple && (
               <div className="flex items-center gap-1.5">
-                {safeImages.map((_, idx) => (
+                {effectiveSlides.map((_, idx) => (
                   <span
                     key={`dot-${idx}`}
-                    className={`h-2 rounded-full transition-all ${
-                      idx === clampedIndex ? 'w-5 bg-white' : 'w-2 bg-white/55'
+                    className={`h-1.5 rounded-full transition-all ${
+                      idx === clampedIndex ? 'w-4 bg-white' : 'w-1.5 bg-white/60'
                     }`}
                   />
                 ))}
               </div>
-              <span className="rounded-md bg-black/60 px-2 py-0.5 text-xs font-semibold text-white tabular-nums">
-                {clampedIndex + 1} / {safeImages.length}
-              </span>
-            </div>
-          </>
-        )}
+            )}
+          </div>
+          <span className="shrink-0 rounded-md bg-black/60 px-2 py-0.5 text-[11px] font-semibold text-white tabular-nums">
+            {clampedIndex + 1}/{effectiveSlides.length}
+          </span>
+        </div>
       </div>
 
       {showThumbnails && hasMultiple && (
-        <div className="grid grid-cols-6 gap-2">
-          {safeImages.map((img, idx) => (
+        <div className="grid grid-cols-5 gap-2 sm:grid-cols-6">
+          {effectiveSlides.map((slide, idx) => (
             <button
               key={`thumb-${idx}`}
               type="button"
-              aria-label={`Afficher photo ${idx + 1}`}
+              aria-label={`Afficher ${slide.label || `photo ${idx + 1}`}`}
               onClick={() => setActiveIndex(idx)}
               className={`aspect-[4/3] overflow-hidden rounded-xl border-2 transition-all ${
                 idx === clampedIndex
@@ -214,8 +268,9 @@ export function PhotoSwipeGallery({
               }`}
             >
               <PropertyImage
-                src={img}
-                alt={`Miniature ${idx + 1}`}
+                src={slide.url}
+                fallbackSrc={slide.fallbackUrl}
+                alt={slide.label || `Miniature ${idx + 1}`}
                 className="h-full w-full object-cover"
               />
             </button>

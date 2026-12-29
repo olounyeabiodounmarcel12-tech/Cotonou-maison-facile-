@@ -1,25 +1,28 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Camera,
   CheckCircle2,
   Crown,
-  ImagePlus,
   MessageCircle,
+  Trash2,
 } from 'lucide-react';
 import {
   Listing,
   ListingCategory,
-  NEIGHBORHOODS,
   Neighborhood,
+  PUBLISH_ZONES,
+  PropertyKind,
+  RoomPhoto,
+  RoomSection,
   SUPPORT_WHATSAPP_NUMBER,
   TransactionType,
   buildWhatsappUrl,
   formatFcfa,
   maskPhoneNumber,
 } from '../types';
-import { MAX_PHOTOS } from '../utils/photoStore';
 import { PhotoPickerSheet } from './PhotoPickerSheet';
 import { PhotoSwipeGallery } from './PhotoSwipeGallery';
+import { PropertyImage } from './PropertyImage';
 
 interface PublishPageProps {
   currentUserId: string;
@@ -30,6 +33,13 @@ interface PublishPageProps {
   onGoToVip: (id: string) => void;
 }
 
+const PHOTO_UPLOAD_PARTS: { section: RoomSection; buttonLabel: string; shortLabel: string }[] = [
+  { section: 'exterieur', buttonLabel: 'Ajouter photo Extérieur', shortLabel: 'Extérieur' },
+  { section: 'salon', buttonLabel: 'Ajouter photo Salon', shortLabel: 'Salon' },
+  { section: 'cuisine', buttonLabel: 'Ajouter photo Cuisine', shortLabel: 'Cuisine' },
+  { section: 'chambre', buttonLabel: 'Ajouter photo Chambre', shortLabel: 'Chambre' },
+];
+
 export function PublishPage({
   currentUserId,
   defaultDisplayName,
@@ -39,71 +49,120 @@ export function PublishPage({
   onGoToVip,
 }: PublishPageProps) {
   const [title, setTitle] = useState('');
-  const [transactionType, setTransactionType] = useState<TransactionType>('Louer');
-  const [kind, setKind] = useState<'maison' | 'terrain' | 'boutique'>('maison');
+  const [zone, setZone] = useState<'Cotonou' | 'Calavi' | 'Godomey' | 'Fidjrossè'>('Cotonou');
+  const [propertyKind, setPropertyKind] = useState<PropertyKind>('maison');
+  const [transactionType, setTransactionType] = useState<TransactionType>('Vendre');
   const [priceText, setPriceText] = useState('');
-  const [neighborhood, setNeighborhood] = useState<Neighborhood>('Godomey');
-  const [roomsText, setRoomsText] = useState('2');
   const [surfaceText, setSurfaceText] = useState('');
+  const [roomsText, setRoomsText] = useState('3');
   const [description, setDescription] = useState('');
   const [whatsappPhone, setWhatsappPhone] = useState(defaultWhatsapp || '+229 01 ');
-  const [photos, setPhotos] = useState<string[]>([]);
-  const [pickerOpen, setPickerOpen] = useState(false);
+  const [roomPhotosByPart, setRoomPhotosByPart] = useState<Record<RoomSection, string[]>>({
+    exterieur: [],
+    salon: [],
+    cuisine: [],
+    chambre: [],
+    salle_de_bain: [],
+  });
+  const [activePickerPart, setActivePickerPart] = useState<RoomSection | null>(null);
   const [error, setError] = useState('');
   const [publishedListing, setPublishedListing] = useState<Listing | null>(null);
 
+  const combinedRoomPhotos = useMemo<RoomPhoto[]>(() => {
+    const list: RoomPhoto[] = [];
+    for (const p of roomPhotosByPart.exterieur) {
+      list.push({ url: p, section: 'exterieur', label: 'Extérieur' });
+    }
+    for (const p of roomPhotosByPart.salon) {
+      list.push({ url: p, section: 'salon', label: 'Salon' });
+    }
+    for (const p of roomPhotosByPart.cuisine) {
+      list.push({ url: p, section: 'cuisine', label: 'Cuisine' });
+    }
+    roomPhotosByPart.chambre.forEach((p, idx) => {
+      list.push({
+        url: p,
+        section: 'chambre',
+        label: `Chambre ${idx + 1}`,
+        details: 'Lit double, Clim, Salle de bain privée',
+      });
+    });
+    for (const p of roomPhotosByPart.salle_de_bain) {
+      list.push({ url: p, section: 'salle_de_bain', label: 'Salle de bain' });
+    }
+    return list;
+  }, [roomPhotosByPart]);
+
+  const handleAddPhotosForSection = (section: RoomSection, added: string[]) => {
+    setRoomPhotosByPart((prev) => ({
+      ...prev,
+      [section]: [...prev[section], ...added].slice(0, 6),
+    }));
+    setError('');
+  };
+
+  const handleRemovePhoto = (section: RoomSection, idx: number) => {
+    setRoomPhotosByPart((prev) => ({
+      ...prev,
+      [section]: prev[section].filter((_, i) => i !== idx),
+    }));
+  };
+
   const resolveCategory = (): ListingCategory => {
-    if (kind === 'terrain') return 'terrain';
-    if (kind === 'boutique') return 'boutique';
+    if (propertyKind === 'parcelle') return 'terrain';
     return transactionType === 'Louer' ? 'louer' : 'vendre';
   };
 
-  const handlePhotosAdded = (newPhotos: string[]) => {
-    setPhotos((prev) => [...prev, ...newPhotos].slice(0, MAX_PHOTOS));
-    setError('');
+  const resolveNeighborhood = (): Neighborhood => {
+    if (zone === 'Calavi') return 'Calavi';
+    if (zone === 'Godomey') return 'Godomey';
+    if (zone === 'Fidjrossè') return 'Fidjrossè';
+    return 'Akpakpa';
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const numericPrice = Number(priceText.replace(/\s+/g, '').replace(/[^\d]/g, ''));
-    const numericRooms = kind === 'maison' ? Math.max(0, Number(roomsText) || 0) : 0;
     const numericSurface = Math.max(0, Number(surfaceText.replace(/[^\d]/g, '')) || 0);
+    const numericRooms = propertyKind === 'parcelle' ? 0 : Math.max(0, Number(roomsText) || 0);
     const digitsPhone = whatsappPhone.replace(/\D/g, '');
 
-    if (photos.length === 0) {
-      setError('Ajoutez au moins une vraie photo avec le bouton "Ajouter des photos".');
+    if (combinedRoomPhotos.length === 0) {
+      setError('Ajoutez au moins une photo (Extérieur, Salon, Cuisine ou Chambre).');
       return;
     }
     if (title.trim().length < 4) {
-      setError('Veuillez donner un titre clair à votre annonce (4 caractères minimum).');
+      setError('Veuillez entrer un titre clair (4 caractères minimum).');
       return;
     }
     if (!numericPrice || numericPrice < 1000) {
-      setError('Veuillez indiquer un prix valide en FCFA (ex: 150000).');
-      return;
-    }
-    if (description.trim().length < 10) {
-      setError('Veuillez décrire votre bien en quelques mots (10 caractères minimum).');
+      setError('Veuillez entrer un prix valide en FCFA.');
       return;
     }
     if (digitsPhone.length < 8) {
-      setError('Veuillez entrer un numéro WhatsApp valide (ex: +229 01 97 00 00 00).');
+      setError('Veuillez entrer un numéro WhatsApp valide (+229...).');
       return;
     }
 
     const finalListing: Listing = {
-      id: `cmf-${Date.now()}`,
+      id: `bm-${Date.now()}`,
       ownerId: currentUserId,
-      ownerName: defaultDisplayName || 'Propriétaire Cotonou',
+      ownerName: defaultDisplayName || 'Propriétaire Bénin',
       title: title.trim(),
       category: resolveCategory(),
-      transactionType: kind === 'terrain' ? 'Vendre' : transactionType,
+      transactionType: propertyKind === 'parcelle' ? 'Vendre' : transactionType,
+      propertyKind,
+      zone,
+      subNeighborhood: zone,
       priceFcfa: numericPrice,
-      neighborhood,
+      neighborhood: resolveNeighborhood(),
       rooms: numericRooms,
       surfaceSqm: numericSurface,
-      description: description.trim(),
-      images: photos.slice(0, MAX_PHOTOS),
+      description:
+        description.trim() ||
+        `${title.trim()} situé à ${zone}. Surface : ${numericSurface || '—'} m². Contactez le vendeur directement sur WhatsApp.`,
+      roomPhotos: combinedRoomPhotos,
+      images: combinedRoomPhotos.map((p) => p.url),
       maskedPhone: maskPhoneNumber(whatsappPhone),
       whatsappPhone: whatsappPhone.trim(),
       isVerified: false,
@@ -122,13 +181,17 @@ export function PublishPage({
   if (publishedListing) {
     const validationWhatsappUrl = buildWhatsappUrl(
       SUPPORT_WHATSAPP_NUMBER,
-      `Bonjour Cotonou Maison Facile ! Je viens de publier l'annonce "${publishedListing.title}" (${formatFcfa(publishedListing.priceFcfa)} à ${publishedListing.neighborhood}). Voici la capture de mon paiement MoMo de 1 000 FCFA pour validation.`,
+      `Bonjour Bénin Maisons ! Je viens de publier "${publishedListing.title}" (${formatFcfa(publishedListing.priceFcfa)} à ${publishedListing.zone || publishedListing.neighborhood}).`,
     );
 
     return (
-      <div className="mx-auto max-w-xl py-4 pb-10 space-y-4">
+      <div className="mx-auto max-w-xl space-y-4 py-4 pb-10">
         <PhotoSwipeGallery
           images={publishedListing.images}
+          slides={(publishedListing.roomPhotos || []).map((p) => ({
+            url: p.url,
+            label: p.label,
+          }))}
           title={publishedListing.title}
         />
 
@@ -137,60 +200,36 @@ export function PublishPage({
             <CheckCircle2 className="h-8 w-8" aria-hidden="true" />
           </div>
           <h1 className="mt-4 font-display text-2xl font-extrabold text-[#14181F]">
-            Annonce publiée avec vos vraies photos !
+            Annonce publiée sur Bénin Maisons !
           </h1>
-
-          <div className="mt-4 rounded-xl border border-[#FF7A00]/30 bg-[#FFF4E8] p-4 text-left">
-            <p className="text-[15px] font-bold text-[#14181F]">
-              Paiement 1000 FCFA par MoMo pour valider - Envoie la capture sur WhatsApp
-            </p>
-            <p className="mt-1.5 text-sm text-[#5A6270]">
-              Envoyez <span className="font-semibold text-[#14181F]">1 000 FCFA</span> par MTN MoMo ou Moov Money au{' '}
-              <span className="font-mono font-bold text-[#14181F]">+229 01 97 00 11 22</span>, puis envoyez la capture sur WhatsApp pour activer le badge <span className="font-semibold text-[#00A651]">Vérifiée</span>.
-            </p>
-          </div>
+          <p className="mt-2 text-sm text-[#5A6270]">
+            Toutes vos photos par pièce sont enregistrées et visibles immédiatement dans l’application.
+          </p>
 
           <div className="mt-5 flex flex-col gap-3">
+            <button
+              type="button"
+              onClick={() => onOpenListing(publishedListing.id)}
+              className="flex min-h-[48px] w-full items-center justify-center rounded-xl bg-[#FF7A00] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#E06800]"
+            >
+              Voir mon annonce
+            </button>
             <a
               href={validationWhatsappUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="flex min-h-[50px] w-full items-center justify-center gap-2 rounded-xl bg-[#00A651] px-4 py-3 text-sm font-bold text-white transition-colors hover:bg-[#008A43]"
+              className="flex min-h-[48px] w-full items-center justify-center gap-2 rounded-xl bg-[#00A651] px-4 py-2.5 text-sm font-bold text-white hover:bg-[#008A43]"
             >
               <MessageCircle className="h-5 w-5" aria-hidden="true" />
-              Envoyer la capture sur WhatsApp
+              Envoyer sur WhatsApp
             </a>
-
-            <button
-              type="button"
-              onClick={() => onOpenListing(publishedListing.id)}
-              className="flex min-h-[48px] w-full items-center justify-center rounded-xl bg-[#FF7A00] px-4 py-2.5 text-sm font-bold text-white transition-colors hover:bg-[#E06800]"
-            >
-              Voir mon annonce
-            </button>
-
             <button
               type="button"
               onClick={() => onGoToVip(publishedListing.id)}
               className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl border border-[#F5D270] bg-[#FFFBEB] px-4 py-2.5 text-sm font-bold text-[#9A6B00] hover:bg-[#FEF3C7]"
             >
               <Crown className="h-4 w-4 text-[#D99B00]" aria-hidden="true" />
-              Passer en VIP (5 000 FCFA / 7 jours)
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setPublishedListing(null);
-                setTitle('');
-                setPriceText('');
-                setDescription('');
-                setPhotos([]);
-                setSurfaceText('');
-              }}
-              className="min-h-[44px] text-sm font-semibold text-[#5A6270] hover:text-[#14181F]"
-            >
-              Publier une autre maison
+              Mettre en VIP (5 000 FCFA / 7 jours)
             </button>
           </div>
         </div>
@@ -202,117 +241,98 @@ export function PublishPage({
     <div className="mx-auto max-w-2xl space-y-5 pb-10">
       <div>
         <h1 className="font-display text-2xl font-extrabold tracking-tight text-[#14181F]">
-          Publier une maison
+          Publier une annonce
         </h1>
         <p className="mt-1 text-sm text-[#5A6270]">
-          Ajoutez jusqu’à {MAX_PHOTOS} vraies photos depuis votre galerie ou en direct avec votre téléphone.
+          Ajoutez vos photos pour chaque partie : Extérieur, Salon, Cuisine et Chambre.
         </p>
       </div>
 
-      {/* Large swipeable preview directly at the top of the listing */}
-      <section className="rounded-2xl border border-[#E6E8EC] bg-white p-4 shadow-sm sm:p-5 space-y-3">
-        {photos.length > 0 ? (
-          <PhotoSwipeGallery
-            images={photos}
-            title={title || 'Aperçu de votre maison'}
-            onRemoveAt={(idx) => setPhotos((prev) => prev.filter((_, i) => i !== idx))}
-          />
-        ) : (
-          <div className="flex aspect-[4/3] w-full flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[#D8DCE3] bg-[#F6F7F8] px-6 text-center">
-            <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-white text-[#FF7A00] shadow-sm">
-              <ImagePlus className="h-7 w-7" aria-hidden="true" />
-            </div>
-            <p className="mt-3 font-display text-base font-bold text-[#14181F]">
-              Vos photos apparaîtront ici en grand
-            </p>
-            <p className="mt-1 text-xs text-[#5A6270]">
-              Glissez (swipe) ensuite vers la gauche ou la droite pour voir toutes vos photos.
-            </p>
-          </div>
-        )}
+      {/* Live swipe preview when at least 1 photo is added */}
+      {combinedRoomPhotos.length > 0 && (
+        <PhotoSwipeGallery
+          images={combinedRoomPhotos.map((p) => p.url)}
+          slides={combinedRoomPhotos.map((p) => ({ url: p.url, label: p.label }))}
+          title={title || 'Aperçu de votre maison'}
+        />
+      )}
 
-        <button
-          type="button"
-          disabled={photos.length >= MAX_PHOTOS}
-          onClick={() => setPickerOpen(true)}
-          className="flex min-h-[52px] w-full items-center justify-center gap-2 rounded-xl bg-[#00A651] px-5 py-3 text-[15px] font-bold text-white shadow-sm transition-colors hover:bg-[#008A43] active:scale-[0.99] disabled:opacity-55"
-        >
-          <Camera className="h-5 w-5" aria-hidden="true" />
-          Ajouter des photos
-          <span className="ml-1 text-sm font-semibold text-white/90 tabular-nums">
-            ({photos.length}/{MAX_PHOTOS})
-          </span>
-        </button>
+      {/* Room-by-room Photo Upload Buttons */}
+      <section className="rounded-2xl border border-[#E6E8EC] bg-white p-5 shadow-sm space-y-4">
+        <h2 className="font-display text-base font-bold text-[#14181F]">
+          Photos par pièce
+        </h2>
+
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          {PHOTO_UPLOAD_PARTS.map(({ section, buttonLabel, shortLabel }) => {
+            const items = roomPhotosByPart[section];
+            return (
+              <div
+                key={section}
+                className="rounded-xl border border-[#E6E8EC] bg-[#F6F7F8] p-3 space-y-2.5"
+              >
+                <button
+                  type="button"
+                  onClick={() => setActivePickerPart(section)}
+                  className="flex min-h-[46px] w-full items-center justify-center gap-2 rounded-xl bg-[#00A651] px-3 py-2 text-xs font-bold text-white transition-colors hover:bg-[#008A43] sm:text-sm"
+                >
+                  <Camera className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  {buttonLabel}
+                </button>
+
+                {items.length > 0 && (
+                  <div className="grid grid-cols-3 gap-2">
+                    {items.map((src, idx) => (
+                      <div
+                        key={`${section}-${idx}`}
+                        className="relative aspect-[4/3] overflow-hidden rounded-lg border border-[#E6E8EC] bg-white"
+                      >
+                        <PropertyImage
+                          src={src}
+                          alt={`${shortLabel} ${idx + 1}`}
+                          className="h-full w-full object-cover"
+                        />
+                        <button
+                          type="button"
+                          aria-label={`Supprimer photo ${shortLabel}`}
+                          onClick={() => handleRemovePhoto(section, idx)}
+                          className="absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-full bg-black/70 text-white hover:bg-[#DC2626]"
+                        >
+                          <Trash2 className="h-3 w-3" aria-hidden="true" />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
       </section>
 
       <form
         onSubmit={handleSubmit}
         className="space-y-5 rounded-2xl border border-[#E6E8EC] bg-white p-5 shadow-sm sm:p-6"
       >
-        {/* Type Louer / Vendre */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <div>
-            <span className="block text-sm font-semibold text-[#14181F]">Type d’offre</span>
-            <div className="mt-2 grid grid-cols-2 gap-2">
-              {(['Louer', 'Vendre'] as TransactionType[]).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => setTransactionType(t)}
-                  className={`min-h-[46px] rounded-xl border-2 text-sm font-bold transition-colors ${
-                    transactionType === t
-                      ? 'border-[#FF7A00] bg-[#FFF4E8] text-[#FF7A00]'
-                      : 'border-[#E6E8EC] bg-white text-[#5A6270] hover:border-[#D0D4DC]'
-                  }`}
-                >
-                  {t}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div>
-            <label htmlFor="pub-kind" className="block text-sm font-semibold text-[#14181F]">
-              Catégorie du bien
-            </label>
-            <select
-              id="pub-kind"
-              value={kind}
-              onChange={(e) => {
-                const next = e.target.value as 'maison' | 'terrain' | 'boutique';
-                setKind(next);
-                if (next === 'terrain') setTransactionType('Vendre');
-              }}
-              className="mt-2 min-h-[46px] w-full rounded-xl border border-[#D8DCE3] bg-white px-3.5 text-sm font-medium text-[#14181F] outline-none focus:border-[#FF7A00] focus:ring-2 focus:ring-[#FF7A00]/20"
-            >
-              <option value="maison">Maison ou Chambre</option>
-              <option value="terrain">Terrain / Parcelle</option>
-              <option value="boutique">Boutique / Local commercial</option>
-            </select>
-          </div>
-        </div>
-
-        {/* Titre */}
         <div>
           <label htmlFor="pub-title" className="block text-sm font-semibold text-[#14181F]">
-            Titre de l’annonce
+            Titre
           </label>
           <input
             id="pub-title"
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="Ex : Chambre-salon carrelée proche du goudron à Godomey"
+            placeholder="Ex : Villa moderne à Fidjrossè Plage"
             maxLength={120}
             className="mt-1.5 min-h-[48px] w-full rounded-xl border border-[#D8DCE3] bg-white px-3.5 text-sm text-[#14181F] outline-none focus:border-[#FF7A00] focus:ring-2 focus:ring-[#FF7A00]/20"
           />
         </div>
 
-        {/* Prix + Quartier */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           <div>
             <label htmlFor="pub-price" className="block text-sm font-semibold text-[#14181F]">
-              Prix en FCFA {transactionType === 'Louer' && kind !== 'terrain' ? '(par mois)' : ''}
+              Prix en FCFA
             </label>
             <input
               id="pub-price"
@@ -320,33 +340,87 @@ export function PublishPage({
               inputMode="numeric"
               value={priceText}
               onChange={(e) => setPriceText(e.target.value.replace(/[^\d\s]/g, ''))}
-              placeholder="Ex : 150000"
+              placeholder="Ex : 85000000"
               className="mt-1.5 min-h-[48px] w-full rounded-xl border border-[#D8DCE3] bg-white px-3.5 text-sm font-semibold text-[#14181F] tabular-nums outline-none focus:border-[#FF7A00] focus:ring-2 focus:ring-[#FF7A00]/20"
             />
           </div>
 
           <div>
-            <label htmlFor="pub-neighborhood" className="block text-sm font-semibold text-[#14181F]">
+            <label htmlFor="pub-zone" className="block text-sm font-semibold text-[#14181F]">
               Quartier
             </label>
             <select
-              id="pub-neighborhood"
-              value={neighborhood}
-              onChange={(e) => setNeighborhood(e.target.value as Neighborhood)}
+              id="pub-zone"
+              value={zone}
+              onChange={(e) =>
+                setZone(e.target.value as 'Cotonou' | 'Calavi' | 'Godomey' | 'Fidjrossè')
+              }
               className="mt-1.5 min-h-[48px] w-full rounded-xl border border-[#D8DCE3] bg-white px-3.5 text-sm font-medium text-[#14181F] outline-none focus:border-[#00A651] focus:ring-2 focus:ring-[#00A651]/20"
             >
-              {NEIGHBORHOODS.map((n) => (
-                <option key={n} value={n}>
-                  {n}
+              {PUBLISH_ZONES.map((z) => (
+                <option key={z} value={z}>
+                  {z}
                 </option>
               ))}
             </select>
           </div>
         </div>
 
-        {/* Chambres + Surface */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          {kind === 'maison' && (
+          <div>
+            <label htmlFor="pub-kind" className="block text-sm font-semibold text-[#14181F]">
+              Type de bien
+            </label>
+            <select
+              id="pub-kind"
+              value={propertyKind}
+              onChange={(e) => setPropertyKind(e.target.value as PropertyKind)}
+              className="mt-1.5 min-h-[48px] w-full rounded-xl border border-[#D8DCE3] bg-white px-3.5 text-sm font-medium text-[#14181F] outline-none focus:border-[#FF7A00] focus:ring-2 focus:ring-[#FF7A00]/20"
+            >
+              <option value="maison">Maison / Appartement</option>
+              <option value="villa">Villa</option>
+              <option value="parcelle">Parcelle</option>
+            </select>
+          </div>
+
+          <div>
+            <span className="block text-sm font-semibold text-[#14181F]">Offre</span>
+            <div className="mt-1.5 grid grid-cols-2 gap-2">
+              {(['Vendre', 'Louer'] as TransactionType[]).map((t) => (
+                <button
+                  key={t}
+                  type="button"
+                  onClick={() => setTransactionType(t)}
+                  className={`min-h-[48px] rounded-xl border-2 text-sm font-bold transition-colors ${
+                    transactionType === t
+                      ? 'border-[#FF7A00] bg-[#FFF4E8] text-[#FF7A00]'
+                      : 'border-[#E6E8EC] bg-white text-[#5A6270]'
+                  }`}
+                >
+                  {t}
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label htmlFor="pub-surface" className="block text-sm font-semibold text-[#14181F]">
+              Surface (m²)
+            </label>
+            <input
+              id="pub-surface"
+              type="text"
+              inputMode="numeric"
+              value={surfaceText}
+              onChange={(e) => setSurfaceText(e.target.value.replace(/[^\d]/g, ''))}
+              placeholder="Ex : 300"
+              className="mt-1.5 min-h-[48px] w-full rounded-xl border border-[#D8DCE3] bg-white px-3.5 text-sm font-medium text-[#14181F] tabular-nums outline-none focus:border-[#FF7A00] focus:ring-2 focus:ring-[#FF7A00]/20"
+            />
+          </div>
+
+          {propertyKind !== 'parcelle' && (
             <div>
               <label htmlFor="pub-rooms" className="block text-sm font-semibold text-[#14181F]">
                 Nombre de chambres
@@ -362,55 +436,35 @@ export function PublishPage({
               />
             </div>
           )}
-
-          <div className={kind === 'maison' ? '' : 'sm:col-span-2'}>
-            <label htmlFor="pub-surface" className="block text-sm font-semibold text-[#14181F]">
-              Surface en m² (optionnel)
-            </label>
-            <input
-              id="pub-surface"
-              type="text"
-              inputMode="numeric"
-              value={surfaceText}
-              onChange={(e) => setSurfaceText(e.target.value.replace(/[^\d]/g, ''))}
-              placeholder={kind === 'terrain' ? 'Ex : 400' : 'Ex : 80'}
-              className="mt-1.5 min-h-[48px] w-full rounded-xl border border-[#D8DCE3] bg-white px-3.5 text-sm font-medium text-[#14181F] tabular-nums outline-none focus:border-[#FF7A00] focus:ring-2 focus:ring-[#FF7A00]/20"
-            />
-          </div>
         </div>
 
-        {/* Description */}
         <div>
           <label htmlFor="pub-desc" className="block text-sm font-semibold text-[#14181F]">
-            Description
+            Description (optionnel)
           </label>
           <textarea
             id="pub-desc"
-            rows={4}
+            rows={3}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="Décrivez l'accès, eau SONEB, électricité SBEE, avance demandée, cour, sécurité..."
+            placeholder="Détails sur les chambres, salles de bain, TF, piscine, accès..."
             maxLength={1500}
             className="mt-1.5 w-full rounded-xl border border-[#D8DCE3] bg-white p-3.5 text-sm text-[#14181F] outline-none focus:border-[#FF7A00] focus:ring-2 focus:ring-[#FF7A00]/20"
           />
         </div>
 
-        {/* Numéro WhatsApp */}
         <div>
           <label htmlFor="pub-phone" className="block text-sm font-semibold text-[#14181F]">
-            Numéro WhatsApp du propriétaire
+            Numéro WhatsApp du vendeur
           </label>
           <input
             id="pub-phone"
             type="tel"
             value={whatsappPhone}
             onChange={(e) => setWhatsappPhone(e.target.value)}
-            placeholder="+229 01 97 00 00 00"
+            placeholder="+229 01 52 63 17 17"
             className="mt-1.5 min-h-[48px] w-full rounded-xl border border-[#D8DCE3] bg-white px-3.5 text-sm font-medium text-[#14181F] outline-none focus:border-[#00A651] focus:ring-2 focus:ring-[#00A651]/20"
           />
-          <p className="mt-1 text-xs text-[#5A6270]">
-            Votre numéro reste masqué (XXX) publiquement pour éviter le spam.
-          </p>
         </div>
 
         {error && (
@@ -423,15 +477,20 @@ export function PublishPage({
           type="submit"
           className="flex min-h-[52px] w-full items-center justify-center rounded-xl bg-[#FF7A00] px-6 py-3 text-base font-bold text-white shadow-sm transition-colors hover:bg-[#E06800] active:scale-[0.99]"
         >
-          Publier
+          Publier l’annonce
         </button>
       </form>
 
       <PhotoPickerSheet
-        open={pickerOpen}
-        remainingSlots={MAX_PHOTOS - photos.length}
-        onClose={() => setPickerOpen(false)}
-        onPhotosAdded={handlePhotosAdded}
+        open={Boolean(activePickerPart)}
+        remainingSlots={6}
+        onClose={() => setActivePickerPart(null)}
+        onPhotosAdded={(added) => {
+          if (activePickerPart) {
+            handleAddPhotosForSection(activePickerPart, added);
+          }
+          setActivePickerPart(null);
+        }}
       />
     </div>
   );
